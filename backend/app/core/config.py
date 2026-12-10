@@ -1,5 +1,6 @@
 from functools import lru_cache
 from typing import List
+from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
 from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -80,15 +81,34 @@ class Settings(BaseSettings):
     @model_validator(mode="after")
     def normalize_cloud_settings(self) -> "Settings":
         """Normalize cloud Postgres URLs (postgres:// -> asyncpg/psycopg) and CORS origins."""
-        if self.DATABASE_URL.startswith("postgres://"):
-            self.DATABASE_URL = self.DATABASE_URL.replace("postgres://", "postgresql+asyncpg://", 1)
-        elif self.DATABASE_URL.startswith("postgresql://"):
-            self.DATABASE_URL = self.DATABASE_URL.replace("postgresql://", "postgresql+asyncpg://", 1)
+        raw_db = self.DATABASE_URL.strip()
+        if raw_db.startswith("postgres://"):
+            raw_db = raw_db.replace("postgres://", "postgresql+asyncpg://", 1)
+        elif raw_db.startswith("postgresql://"):
+            raw_db = raw_db.replace("postgresql://", "postgresql+asyncpg://", 1)
 
-        if self.SYNC_DATABASE_URL.startswith("postgres://"):
-            self.SYNC_DATABASE_URL = self.SYNC_DATABASE_URL.replace("postgres://", "postgresql+psycopg://", 1)
-        elif self.SYNC_DATABASE_URL.startswith("postgresql://"):
-            self.SYNC_DATABASE_URL = self.SYNC_DATABASE_URL.replace("postgresql://", "postgresql+psycopg://", 1)
+        default_sync = "postgresql+psycopg://jobpulse:jobpulse_secret@localhost:5432/jobpulse"
+        raw_sync = self.SYNC_DATABASE_URL.strip()
+        # Derive SYNC_DATABASE_URL before stripping asyncpg-incompatible query params like sslmode
+        if (not raw_sync or raw_sync == default_sync) and "@localhost:" not in raw_db and "@127.0.0.1:" not in raw_db:
+            self.SYNC_DATABASE_URL = raw_db.replace("postgresql+asyncpg://", "postgresql+psycopg://", 1)
+        elif raw_sync.startswith("postgres://"):
+            self.SYNC_DATABASE_URL = raw_sync.replace("postgres://", "postgresql+psycopg://", 1)
+        elif raw_sync.startswith("postgresql://"):
+            self.SYNC_DATABASE_URL = raw_sync.replace("postgresql://", "postgresql+psycopg://", 1)
+        elif raw_sync.startswith("postgresql+asyncpg://"):
+            self.SYNC_DATABASE_URL = raw_sync.replace("postgresql+asyncpg://", "postgresql+psycopg://", 1)
+
+        # asyncpg rejects `sslmode=` and `channel_binding=` query params; translate to `ssl=require`
+        parsed_db = urlparse(raw_db)
+        if parsed_db.query:
+            params = dict(parse_qsl(parsed_db.query))
+            sslmode = params.pop("sslmode", None)
+            params.pop("channel_binding", None)
+            if sslmode and sslmode != "disable" and "ssl" not in params:
+                params["ssl"] = "require"
+            raw_db = urlunparse(parsed_db._replace(query=urlencode(params)))
+        self.DATABASE_URL = raw_db
 
         frontend_origin = self.FRONTEND_URL.rstrip("/")
         if frontend_origin and frontend_origin not in self.BACKEND_CORS_ORIGINS:
