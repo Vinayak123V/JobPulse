@@ -1,0 +1,8 @@
+{
+  "crons": [
+    {
+      "path": "/api/v1/cron/fetch-and-notify",
+      "schedule": "0 8 * * *"
+    }
+  ]
+}
