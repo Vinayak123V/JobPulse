@@ -1,0 +1,10 @@
+[project]
+name = "jobpulse-backend"
+version = "1.0.0"
+description = "JobPulse AI-powered resume job aggregator and notification backend"
+requires-python = ">=3.11"
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+asyncio_mode = "auto"
+testpaths = ["tests"]

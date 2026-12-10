@@ -1,0 +1,39 @@
+fastapi==0.115.6
+uvicorn[standard]==0.34.0
+pydantic==2.10.4
+pydantic-settings==2.7.1
+email-validator==2.2.0
+
+# Database & Vector Search
+SQLAlchemy==2.0.36
+asyncpg==0.30.0
+psycopg[binary]==3.2.3
+alembic==1.14.0
+pgvector==0.3.6
+
+# Queue & Workers
+celery==5.4.0
+redis==5.2.1
+
+# Security & Auth
+python-jose[cryptography]==3.3.0
+bcrypt==4.2.1
+
+# File Upload & Document Extraction
+python-multipart==0.0.20
+PyMuPDF==1.25.1
+python-docx==1.1.2
+
+# AI, Scraping & HTTP Clients
+google-genai==1.2.0
+httpx==0.28.1
+beautifulsoup4==4.12.3
+python-jobspy==1.1.79
+
+# Notifications & Templating
+resend==2.5.1
+Jinja2==3.1.5
+
+# Testing
+pytest==8.3.4
+pytest-asyncio==0.25.2

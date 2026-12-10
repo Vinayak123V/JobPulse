@@ -1,0 +1,105 @@
+from functools import lru_cache
+from typing import List
+from pydantic import field_validator, model_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    """Application settings loaded from environment variables."""
+
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+    # Application
+    APP_NAME: str = "JobPulse"
+    APP_ENV: str = "development"
+    DEBUG: bool = True
+    API_V1_PREFIX: str = "/api/v1"
+    FRONTEND_URL: str = "http://localhost:3000"
+    BACKEND_CORS_ORIGINS: List[str] = ["http://localhost:3000", "http://127.0.0.1:3000"]
+
+    @field_validator("BACKEND_CORS_ORIGINS", mode="before")
+    @classmethod
+    def parse_cors_origins(cls, value: str | List[str]) -> List[str]:
+        if isinstance(value, str):
+            cleaned = value.strip()
+            if cleaned.startswith("["):
+                import json
+                return json.loads(cleaned)
+            return [origin.strip() for origin in cleaned.split(",") if origin.strip()]
+        return value
+
+    # Database
+    DATABASE_URL: str = "postgresql+asyncpg://jobpulse:jobpulse_secret@localhost:5432/jobpulse"
+    SYNC_DATABASE_URL: str = "postgresql+psycopg://jobpulse:jobpulse_secret@localhost:5432/jobpulse"
+
+    # Redis & Celery
+    REDIS_URL: str = "redis://localhost:6379/0"
+    CELERY_BROKER_URL: str = "redis://localhost:6379/0"
+    CELERY_RESULT_BACKEND: str = "redis://localhost:6379/1"
+    JOB_FETCH_INTERVAL_HOURS: int = 4
+
+    # Security & JWT
+    JWT_SECRET_KEY: str = "change-me-to-a-long-random-secret-key-in-production"
+    JWT_ALGORITHM: str = "HS256"
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = 1440
+    PASSWORD_RESET_TOKEN_EXPIRE_MINUTES: int = 30
+
+    # File Storage
+    UPLOAD_DIR: str = "./uploads"
+    MAX_RESUME_SIZE_MB: int = 5
+
+    # AI & Embeddings (Gemini)
+    GEMINI_API_KEY: str = ""
+    GEMINI_PARSER_MODEL: str = "gemini-2.5-flash"
+    GEMINI_EMBEDDING_MODEL: str = "text-embedding-004"
+    EMBEDDING_DIMENSION: int = 768
+
+    # Job Aggregation APIs
+    SERPAPI_API_KEY: str = ""
+    APIFY_API_TOKEN: str = ""
+    SEARCHAPI_API_KEY: str = ""
+    ENABLE_SCRAPER_FALLBACK: bool = True
+    JOB_FETCH_RESULTS_PER_PLATFORM: int = 15
+
+    # Email Notifications
+    RESEND_API_KEY: str = ""
+    EMAIL_FROM: str = "JobPulse Alerts <alerts@jobpulse.dev>"
+    SMTP_HOST: str = ""
+    SMTP_PORT: int = 587
+    SMTP_USER: str = ""
+    SMTP_PASSWORD: str = ""
+    SMTP_USE_TLS: bool = True
+
+    # Telegram Notifications
+    TELEGRAM_BOT_TOKEN: str = ""
+
+    @model_validator(mode="after")
+    def normalize_cloud_settings(self) -> "Settings":
+        """Normalize cloud Postgres URLs (postgres:// -> asyncpg/psycopg) and CORS origins."""
+        if self.DATABASE_URL.startswith("postgres://"):
+            self.DATABASE_URL = self.DATABASE_URL.replace("postgres://", "postgresql+asyncpg://", 1)
+        elif self.DATABASE_URL.startswith("postgresql://"):
+            self.DATABASE_URL = self.DATABASE_URL.replace("postgresql://", "postgresql+asyncpg://", 1)
+
+        if self.SYNC_DATABASE_URL.startswith("postgres://"):
+            self.SYNC_DATABASE_URL = self.SYNC_DATABASE_URL.replace("postgres://", "postgresql+psycopg://", 1)
+        elif self.SYNC_DATABASE_URL.startswith("postgresql://"):
+            self.SYNC_DATABASE_URL = self.SYNC_DATABASE_URL.replace("postgresql://", "postgresql+psycopg://", 1)
+
+        frontend_origin = self.FRONTEND_URL.rstrip("/")
+        if frontend_origin and frontend_origin not in self.BACKEND_CORS_ORIGINS:
+            self.BACKEND_CORS_ORIGINS = [*self.BACKEND_CORS_ORIGINS, frontend_origin]
+        return self
+
+
+@lru_cache
+def get_settings() -> Settings:
+    """Return cached application settings instance."""
+    return Settings()
+
+
+settings = get_settings()
