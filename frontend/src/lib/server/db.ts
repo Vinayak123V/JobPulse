@@ -99,7 +99,7 @@ export async function ensureSchema(): Promise<void> {
 
           CREATE TABLE IF NOT EXISTS jobs (
             id UUID PRIMARY KEY,
-            source VARCHAR(32) NOT NULL CHECK (source IN ('linkedin', 'indeed', 'naukri')),
+            source VARCHAR(32) NOT NULL,
             external_id VARCHAR(255) NOT NULL,
             content_hash VARCHAR(64) NOT NULL UNIQUE,
             title VARCHAR(512) NOT NULL,
@@ -115,6 +115,10 @@ export async function ensureSchema(): Promise<void> {
             embedding vector(768),
             created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
           );
+          ALTER TABLE jobs DROP CONSTRAINT IF EXISTS ck_jobs_source;
+          ALTER TABLE jobs DROP CONSTRAINT IF EXISTS jobs_source_check;
+          ALTER TABLE jobs ADD CONSTRAINT ck_jobs_source
+            CHECK (source IN ('linkedin', 'indeed', 'naukri', 'remotive', 'arbeitnow', 'himalayas', 'jobicy'));
           CREATE INDEX IF NOT EXISTS ix_jobs_source ON jobs (source);
           CREATE INDEX IF NOT EXISTS ix_jobs_company ON jobs (company);
           CREATE INDEX IF NOT EXISTS ix_jobs_posted_at ON jobs (posted_at);

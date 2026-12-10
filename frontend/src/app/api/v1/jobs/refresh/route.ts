@@ -44,7 +44,12 @@ export async function POST(request: Request) {
         ? parsed.preferred_locations
         : ["Remote"];
 
-    const rawJobs = await fetchAcrossPlatforms(queries, locations);
+    const rawJobs = await fetchAcrossPlatforms(
+      queries,
+      locations,
+      15,
+      parsed.skills || []
+    );
     const batch = await persistDeduplicatedJobs(rawJobs);
 
     const embedding = await generateProfileEmbedding(parsed, resume.raw_text);

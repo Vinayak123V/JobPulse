@@ -1,4 +1,11 @@
-export type JobSource = "linkedin" | "indeed" | "naukri";
+export type JobSource =
+  | "linkedin"
+  | "indeed"
+  | "naukri"
+  | "remotive"
+  | "arbeitnow"
+  | "himalayas"
+  | "jobicy";
 export type JobStatus = "new" | "saved" | "applied" | "dismissed";
 export type WorkMode = "remote" | "hybrid" | "onsite";
 export type AlertFrequency = "instant" | "daily_digest" | "weekly";

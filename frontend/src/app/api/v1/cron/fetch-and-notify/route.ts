@@ -55,9 +55,13 @@ export async function GET(request: Request) {
 
     const roles = new Set<string>();
     const locs = new Set<string>();
+    const skills = new Set<string>();
     for (const u of usersRes.rows) {
       for (const role of (u.parsed_data?.target_roles || []).slice(0, 2)) {
         if (role.trim()) roles.add(role.trim());
+      }
+      for (const sk of (u.parsed_data?.skills || []).slice(0, 3)) {
+        if (sk.trim()) skills.add(sk.trim());
       }
       const userLocs = u.preferred_locations?.length
         ? u.preferred_locations
@@ -67,7 +71,7 @@ export async function GET(request: Request) {
       }
     }
 
-    const rawJobs = await fetchAcrossPlatforms([...roles], [...locs]);
+    const rawJobs = await fetchAcrossPlatforms([...roles], [...locs], 15, [...skills]);
     const batch = await persistDeduplicatedJobs(rawJobs);
 
     let alertsSent = 0;

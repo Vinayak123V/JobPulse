@@ -156,7 +156,7 @@ export default function DashboardPage() {
         <StatCard
           icon={Globe}
           label="Platforms Monitored"
-          value="LinkedIn · Indeed · Naukri"
+          value={`${stats?.platforms_monitored?.length ?? 7} Job Boards`}
           accent="text-indigo-600 bg-indigo-50 dark:bg-indigo-950/60 dark:text-indigo-400"
         />
         <StatCard
