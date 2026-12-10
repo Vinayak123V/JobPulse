@@ -49,33 +49,43 @@ export async function generateEmbedding(text: string): Promise<number[]> {
     return deterministicLocalEmbedding(cleaned, EMBEDDING_DIM);
   }
 
-  const model = process.env.GEMINI_EMBEDDING_MODEL || "text-embedding-004";
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:embedContent?key=${encodeURIComponent(apiKey)}`;
+  const preferredModel = process.env.GEMINI_EMBEDDING_MODEL?.trim();
+  const candidates = [
+    ...(preferredModel ? [preferredModel] : []),
+    "gemini-embedding-001",
+    "text-embedding-004",
+  ].filter((v, idx, arr) => arr.indexOf(v) === idx);
 
-  try {
-    const resp = await fetch(url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        model: `models/${model}`,
-        content: { parts: [{ text: cleaned.slice(0, 12000) }] },
-        taskType: "SEMANTIC_SIMILARITY",
-        outputDimensionality: EMBEDDING_DIM,
-      }),
-    });
-    if (!resp.ok) {
-      throw new Error(`Gemini embedContent HTTP ${resp.status}`);
+  for (const model of candidates) {
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:embedContent?key=${encodeURIComponent(apiKey)}`;
+    try {
+      const resp = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          model: `models/${model}`,
+          content: { parts: [{ text: cleaned.slice(0, 12000) }] },
+          taskType: "SEMANTIC_SIMILARITY",
+          outputDimensionality: EMBEDDING_DIM,
+        }),
+      });
+      if (!resp.ok) {
+        const body = await resp.text();
+        console.warn(`Gemini embedContent (${model}) HTTP ${resp.status}: ${body.slice(0, 200)}`);
+        continue;
+      }
+      const data = (await resp.json()) as { embedding?: { values?: number[] } };
+      const values = data.embedding?.values;
+      if (Array.isArray(values) && values.length === EMBEDDING_DIM) {
+        return l2Normalize(values);
+      }
+    } catch (err) {
+      console.warn(`Gemini embedding (${model}) error:`, err);
     }
-    const data = (await resp.json()) as { embedding?: { values?: number[] } };
-    const values = data.embedding?.values;
-    if (!Array.isArray(values) || values.length !== EMBEDDING_DIM) {
-      throw new Error("Invalid embedding dimension from Gemini");
-    }
-    return l2Normalize(values);
-  } catch (err) {
-    console.error("Gemini embedding failed, using deterministic fallback:", err);
-    return deterministicLocalEmbedding(cleaned, EMBEDDING_DIM);
   }
+
+  console.error("All Gemini embedding models failed; using deterministic fallback.");
+  return deterministicLocalEmbedding(cleaned, EMBEDDING_DIM);
 }
 
 export async function extractResumeText(
@@ -168,8 +178,14 @@ export async function parseResumeWithGemini(
     return fallbackParseResume(rawText);
   }
 
-  const model = process.env.GEMINI_PARSER_MODEL || "gemini-2.5-flash";
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
+  const preferredModel = process.env.GEMINI_PARSER_MODEL?.trim();
+  const candidates = [
+    ...(preferredModel ? [preferredModel] : []),
+    "gemini-3.5-flash-lite",
+    "gemini-3.5-flash",
+    "gemini-flash-latest",
+    "gemini-2.5-flash",
+  ].filter((v, idx, arr) => arr.indexOf(v) === idx);
 
   const instruction =
     "You are an expert technical recruiter and ATS parser. Extract structured candidate details " +
@@ -191,88 +207,96 @@ export async function parseResumeWithGemini(
     throw new Error("Resume contains no readable content.");
   }
 
-  try {
-    const resp = await fetch(url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        contents: [{ role: "user", parts }],
-        generationConfig: {
-          temperature: 0.1,
-          responseMimeType: "application/json",
-          responseSchema: {
-            type: "OBJECT",
-            properties: {
-              full_name: { type: "STRING" },
-              email: { type: "STRING" },
-              phone: { type: "STRING" },
-              target_roles: { type: "ARRAY", items: { type: "STRING" } },
-              skills: { type: "ARRAY", items: { type: "STRING" } },
-              experience_years: { type: "NUMBER" },
-              education: {
-                type: "ARRAY",
-                items: {
-                  type: "OBJECT",
-                  properties: {
-                    degree: { type: "STRING" },
-                    institution: { type: "STRING" },
-                    year: { type: "STRING" },
+  for (const model of candidates) {
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
+    try {
+      const resp = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          contents: [{ role: "user", parts }],
+          generationConfig: {
+            temperature: 0.1,
+            responseMimeType: "application/json",
+            responseSchema: {
+              type: "OBJECT",
+              properties: {
+                full_name: { type: "STRING" },
+                email: { type: "STRING" },
+                phone: { type: "STRING" },
+                target_roles: { type: "ARRAY", items: { type: "STRING" } },
+                skills: { type: "ARRAY", items: { type: "STRING" } },
+                experience_years: { type: "NUMBER" },
+                education: {
+                  type: "ARRAY",
+                  items: {
+                    type: "OBJECT",
+                    properties: {
+                      degree: { type: "STRING" },
+                      institution: { type: "STRING" },
+                      year: { type: "STRING" },
+                    },
                   },
                 },
+                preferred_locations: { type: "ARRAY", items: { type: "STRING" } },
+                summary: { type: "STRING" },
               },
-              preferred_locations: { type: "ARRAY", items: { type: "STRING" } },
-              summary: { type: "STRING" },
+              required: [
+                "full_name",
+                "email",
+                "phone",
+                "target_roles",
+                "skills",
+                "experience_years",
+                "education",
+                "preferred_locations",
+                "summary",
+              ],
             },
-            required: [
-              "full_name",
-              "email",
-              "phone",
-              "target_roles",
-              "skills",
-              "experience_years",
-              "education",
-              "preferred_locations",
-              "summary",
-            ],
           },
-        },
-      }),
-    });
+        }),
+      });
 
-    if (!resp.ok) {
-      throw new Error(`Gemini generateContent HTTP ${resp.status}`);
-    }
+      if (!resp.ok) {
+        const body = await resp.text();
+        console.warn(`Gemini generateContent (${model}) HTTP ${resp.status}: ${body.slice(0, 200)}`);
+        continue;
+      }
 
-    const payload = (await resp.json()) as {
-      candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-    };
-    const jsonText = payload.candidates?.[0]?.content?.parts?.[0]?.text;
-    if (!jsonText) {
-      throw new Error("Empty response from Gemini");
+      const payload = (await resp.json()) as {
+        candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+      };
+      const jsonText = payload.candidates?.[0]?.content?.parts?.[0]?.text;
+      if (!jsonText) {
+        console.warn(`Empty response from Gemini (${model})`);
+        continue;
+      }
+      const parsed = JSON.parse(jsonText) as Partial<ParsedResumeData>;
+      return {
+        full_name: parsed.full_name || "",
+        email: parsed.email || "",
+        phone: parsed.phone || "",
+        target_roles: Array.isArray(parsed.target_roles) && parsed.target_roles.length > 0
+          ? parsed.target_roles
+          : ["Software Engineer"],
+        skills: Array.isArray(parsed.skills) ? parsed.skills : [],
+        experience_years: Number(parsed.experience_years) || 0,
+        education: Array.isArray(parsed.education) ? parsed.education : [],
+        preferred_locations: Array.isArray(parsed.preferred_locations) && parsed.preferred_locations.length > 0
+          ? parsed.preferred_locations
+          : ["Remote"],
+        summary: parsed.summary || "",
+      };
+    } catch (err) {
+      console.warn(`Gemini resume parse (${model}) error:`, err);
     }
-    const parsed = JSON.parse(jsonText) as Partial<ParsedResumeData>;
-    return {
-      full_name: parsed.full_name || "",
-      email: parsed.email || "",
-      phone: parsed.phone || "",
-      target_roles: Array.isArray(parsed.target_roles) && parsed.target_roles.length > 0
-        ? parsed.target_roles
-        : ["Software Engineer"],
-      skills: Array.isArray(parsed.skills) ? parsed.skills : [],
-      experience_years: Number(parsed.experience_years) || 0,
-      education: Array.isArray(parsed.education) ? parsed.education : [],
-      preferred_locations: Array.isArray(parsed.preferred_locations) && parsed.preferred_locations.length > 0
-        ? parsed.preferred_locations
-        : ["Remote"],
-      summary: parsed.summary || "",
-    };
-  } catch (err) {
-    console.error("Gemini resume parse failed, falling back to heuristic parser:", err);
-    if (!rawText.trim()) {
-      throw new Error("Failed to parse scanned PDF with Gemini.");
-    }
-    return fallbackParseResume(rawText);
   }
+
+  console.error("All Gemini parser models failed, falling back to heuristic parser.");
+  if (!rawText.trim()) {
+    throw new Error("Failed to parse scanned PDF with Gemini.");
+  }
+  return fallbackParseResume(rawText);
 }
 
 export function buildProfileEmbeddingText(

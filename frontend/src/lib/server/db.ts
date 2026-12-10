@@ -8,15 +8,31 @@ declare global {
 }
 
 function getDatabaseUrl(): string {
-  const raw =
+  const raw = (
     process.env.DATABASE_URL ||
     process.env.POSTGRES_URL ||
-    "postgresql://jobpulse:jobpulse_secret@127.0.0.1:5432/jobpulse";
+    "postgresql://jobpulse:jobpulse_secret@127.0.0.1:5432/jobpulse"
+  )
+    .trim()
+    .replace(/^["']|["']$/g, "");
 
   return raw
     .replace(/^postgresql\+asyncpg:\/\//, "postgresql://")
     .replace(/^postgresql\+psycopg:\/\//, "postgresql://")
     .replace(/^postgres:\/\//, "postgresql://");
+}
+
+export function getDbDiagnostics(): { host: string; port: string; user: string } {
+  try {
+    const parsed = new URL(getDatabaseUrl());
+    return {
+      host: parsed.hostname,
+      port: parsed.port || "5432",
+      user: decodeURIComponent(parsed.username),
+    };
+  } catch {
+    return { host: "invalid-url", port: "", user: "" };
+  }
 }
 
 function shouldUseSsl(connectionString: string): boolean {

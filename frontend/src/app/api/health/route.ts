@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { dbQuery } from "@/lib/server/db";
+import { dbQuery, getDbDiagnostics } from "@/lib/server/db";
 
 export const runtime = "nodejs";
 
@@ -13,6 +13,7 @@ export async function GET() {
         status: "error",
         service: "JobPulse",
         detail: err instanceof Error ? err.message : "Database unavailable",
+        target: getDbDiagnostics(),
       },
       { status: 500 }
     );
